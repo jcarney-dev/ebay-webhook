@@ -1,20 +1,41 @@
 const express = require('express')
+const crypto = require('crypto')
 const app = express()
 app.use(express.json())
 
-// eBay marketplace account deletion endpoint
+// eBay marketplace account deletion notification endpoint
+// Handles the challenge/response verification flow
 app.get('/', (req, res) => {
-  const challenge = req.query.challenge_code
-  if (challenge) {
-    console.log('eBay challenge received:', challenge)
-    res.json({ challengeResponse: challenge })
-    return
+  const challengeCode = req.query.challenge_code
+
+  if (challengeCode) {
+    console.log('eBay challenge received:', challengeCode)
+
+    const verificationToken = process.env.EBAY_VERIFICATION_TOKEN
+    const endpointUrl = process.env.EBAY_ENDPOINT_URL
+
+    if (!verificationToken || !endpointUrl) {
+      console.error('Missing EBAY_VERIFICATION_TOKEN or EBAY_ENDPOINT_URL')
+      return res.status(500).json({ error: 'Server misconfigured' })
+    }
+
+    // eBay requires: SHA-256 hash of challengeCode + verificationToken + endpointUrl
+    const hash = crypto
+      .createHash('sha256')
+      .update(challengeCode + verificationToken + endpointUrl)
+      .digest('hex')
+
+    console.log('Responding with hash:', hash)
+    return res.json({ challengeResponse: hash })
   }
+
   res.send('WreckMate eBay webhook active')
 })
 
+// Receive account deletion notifications
 app.post('/', (req, res) => {
-  console.log('eBay notification received:', JSON.stringify(req.body))
+  console.log('eBay account deletion notification:', JSON.stringify(req.body))
+  // Acknowledge receipt — no user data stored in WreckMate
   res.sendStatus(200)
 })
 
